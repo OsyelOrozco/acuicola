@@ -1,26 +1,26 @@
-import { useEffect, useState } from "react";
+import { BrowserRouter, Route, Routes } from "react-router";
+import { AuthProvider } from "./auth/AuthProvider";
+import RutaProtegida from "./auth/RutaProtegida";
+import LayoutPrincipal from "./layouts/LayoutPrincipal";
+import EnConstruccion from "./pages/EnConstruccion";
+import Inicio from "./pages/Inicio";
+import Login from "./pages/Login";
 
 export default function App() {
-  const [estado, setEstado] = useState("Consultando backend...");
-
-  useEffect(() => {
-    fetch("/api/health")
-      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((data) =>
-        setEstado(`Backend OK · ${data.database.split(" on ")[0]}`),
-      )
-      .catch(() => setEstado("No se pudo conectar con el backend"));
-  }, []);
-
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-100">
-      <div className="rounded-xl bg-white p-8 shadow">
-        <h1 className="text-2xl font-bold text-teal-700">Acuícola</h1>
-        <p className="mt-2 text-slate-600">
-          React + TypeScript + Tailwind funcionando
-        </p>
-        <p className="mt-4 text-sm text-slate-500">{estado}</p>
-      </div>
-    </div>
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route element={<RutaProtegida />}>
+            <Route element={<LayoutPrincipal />}>
+              <Route index element={<Inicio />} />
+              {/* Aquí iremos agregando cada módulo terminado */}
+              <Route path="*" element={<EnConstruccion />} />
+            </Route>
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
