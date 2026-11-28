@@ -2,6 +2,8 @@ import { BrowserRouter, Route, Routes } from "react-router";
 import { AuthProvider } from "./auth/AuthProvider";
 import RutaProtegida from "./auth/RutaProtegida";
 import LayoutPrincipal from "./layouts/LayoutPrincipal";
+import FormularioLote from "./modulos/lotes/FormularioLote";
+import ListaLotes from "./modulos/lotes/ListaLotes";
 import FormularioUnidad from "./modulos/unidades/FormularioUnidad";
 import ListaUnidades from "./modulos/unidades/ListaUnidades";
 import EnConstruccion from "./pages/EnConstruccion";
@@ -30,6 +32,17 @@ export default function App() {
                   path="unidades/:id/editar"
                   element={<FormularioUnidad />}
                 />
+              </Route>
+
+              {/* Lotes */}
+              <Route element={<RutaProtegida permiso="lotes.ver" />}>
+                <Route path="lotes" element={<ListaLotes />} />
+              </Route>
+              <Route element={<RutaProtegida permiso="lotes.crear" />}>
+                <Route path="lotes/nuevo" element={<FormularioLote />} />
+              </Route>
+              <Route element={<RutaProtegida permiso="lotes.editar" />}>
+                <Route path="lotes/:id/editar" element={<FormularioLote />} />
               </Route>
 
               <Route path="*" element={<EnConstruccion />} />
