@@ -13,6 +13,12 @@ class UnidadResumen(BaseModel):
     nombre: str
 
 
+class UnidadOpcion(UnidadResumen):
+    """Unidad para el selector del formulario: indica si ya tiene un lote activo."""
+
+    lote_activo: str | None = None
+
+
 class LoteBase(BaseModel):
     model_config = ConfigDict(use_enum_values=True, str_strip_whitespace=True)
 

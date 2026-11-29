@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.database import get_db
 from app.dependencias import requiere_permiso
 from app.models import EstadoLote, EstadoUnidad, Lote, UnidadProduccion
-from app.schemas.lote import LoteActualizar, LoteCrear, LoteLeer, UnidadResumen
+from app.schemas.lote import LoteActualizar, LoteCrear, LoteLeer, UnidadOpcion
 
 router = APIRouter(prefix="/lotes", tags=["Lotes"])
 
@@ -60,7 +60,7 @@ def obtener_o_404(db: Session, lote_id: int) -> Lote:
     return lote
 
 
-def validar_unidad(db: Session, unidad_id: int | None) -> None:
+def validar_unidad_activa(db: Session, unidad_id: int | None) -> None:
     if unidad_id is None:
         return
     unidad = db.get(UnidadProduccion, unidad_id)
@@ -70,6 +70,38 @@ def validar_unidad(db: Session, unidad_id: int | None) -> None:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
             f"La unidad {unidad.codigo} no está activa; no se le pueden asignar lotes",
+        )
+
+
+def validar_unidad_libre(db: Session, unidad_id: int | None, excluir_lote_id: int | None = None) -> None:
+    """Regla: una unidad solo puede tener un lote activo a la vez."""
+    if unidad_id is None:
+        return
+    consulta = select(Lote.codigo).where(
+        Lote.unidad_produccion_id == unidad_id,
+        Lote.estado == EstadoLote.ACTIVO.value,
+    )
+    if excluir_lote_id is not None:
+        consulta = consulta.where(Lote.id != excluir_lote_id)
+    ocupante = db.scalar(consulta.limit(1))
+    if ocupante:
+        unidad = db.get(UnidadProduccion, unidad_id)
+        codigo_unidad = unidad.codigo if unidad else str(unidad_id)
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"La unidad {codigo_unidad} ya tiene el lote activo {ocupante}",
+        )
+
+
+def confirmar_cambios(db: Session) -> None:
+    """Commit que traduce un choque con las reglas de la base de datos a un mensaje claro."""
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "No se pudo guardar: la unidad ya tiene un lote activo o el código ya existe",
         )
 
 
@@ -101,16 +133,30 @@ def listar(
 
 @router.get(
     "/opciones/unidades",
-    response_model=list[UnidadResumen],
+    response_model=list[UnidadOpcion],
     dependencies=[Depends(requiere_permiso("lotes.ver"))],
 )
 def unidades_disponibles(db: Session = Depends(get_db)):
-    """Unidades activas, para el selector del formulario de lotes."""
-    return db.scalars(
+    """Unidades activas, indicando cuáles ya tienen un lote activo."""
+    unidades = db.scalars(
         select(UnidadProduccion)
         .where(UnidadProduccion.estado == EstadoUnidad.ACTIVO.value)
         .order_by(UnidadProduccion.codigo)
     ).all()
+    ocupadas = dict(
+        db.execute(
+            select(Lote.unidad_produccion_id, Lote.codigo).where(
+                Lote.estado == EstadoLote.ACTIVO.value,
+                Lote.unidad_produccion_id.is_not(None),
+            )
+        )
+        .tuples()
+        .all()
+    )
+    return [
+        UnidadOpcion(id=u.id, codigo=u.codigo, nombre=u.nombre, lote_activo=ocupadas.get(u.id))
+        for u in unidades
+    ]
 
 
 @router.get(
@@ -137,14 +183,16 @@ def obtener(lote_id: int, db: Session = Depends(get_db)):
     dependencies=[Depends(requiere_permiso("lotes.crear"))],
 )
 def crear(datos: LoteCrear, db: Session = Depends(get_db)):
-    validar_unidad(db, datos.unidad_produccion_id)
+    validar_unidad_activa(db, datos.unidad_produccion_id)
+    validar_unidad_libre(db, datos.unidad_produccion_id)
+
     lote = Lote(
         **datos.model_dump(),
         codigo=generar_codigo(db, datos.especie, datos.fecha_inicio),
         cantidad_actual=datos.cantidad_inicial,
     )
     db.add(lote)
-    db.commit()
+    confirmar_cambios(db)
     db.refresh(lote)
     return lote
 
@@ -158,7 +206,9 @@ def actualizar(lote_id: int, datos: LoteActualizar, db: Session = Depends(get_db
     lote = obtener_o_404(db, lote_id)
 
     if datos.unidad_produccion_id != lote.unidad_produccion_id:
-        validar_unidad(db, datos.unidad_produccion_id)
+        validar_unidad_activa(db, datos.unidad_produccion_id)
+    if datos.estado == EstadoLote.ACTIVO:
+        validar_unidad_libre(db, datos.unidad_produccion_id, excluir_lote_id=lote.id)
 
     # Si corrigen la cantidad inicial, la actual se mueve por la misma diferencia
     nueva_actual = lote.cantidad_actual + (datos.cantidad_inicial - lote.cantidad_inicial)
@@ -172,7 +222,7 @@ def actualizar(lote_id: int, datos: LoteActualizar, db: Session = Depends(get_db
         setattr(lote, campo, valor)
     lote.cantidad_actual = nueva_actual
 
-    db.commit()
+    confirmar_cambios(db)
     db.refresh(lote)
     return lote
 

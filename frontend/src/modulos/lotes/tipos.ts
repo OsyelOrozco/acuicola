@@ -6,6 +6,11 @@ export type UnidadResumen = {
   nombre: string;
 };
 
+/** Unidad del selector del formulario: lote_activo dice si ya está ocupada */
+export type UnidadOpcion = UnidadResumen & {
+  lote_activo: string | null;
+};
+
 export type Lote = {
   id: number;
   codigo: string;

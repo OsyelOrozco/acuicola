@@ -18,7 +18,7 @@ import {
   textoONulo,
 } from "../../utilidades/formato";
 import { ESPECIES_SUGERIDAS, ESTADOS_LOTE } from "./tipos";
-import type { EstadoLote, Lote, UnidadResumen } from "./tipos";
+import type { EstadoLote, Lote, UnidadOpcion } from "./tipos";
 
 type Formulario = {
   especie: string;
@@ -81,13 +81,13 @@ function FormularioDatos({ lote }: { lote?: Lote }) {
   const [guardando, setGuardando] = useState(false);
 
   // Unidades activas; al editar, se agrega la unidad actual del lote aunque ya no esté activa
-  const { datos: unidadesActivas } = useConsulta<UnidadResumen[]>(
+  const { datos: unidadesActivas } = useConsulta<UnidadOpcion[]>(
     "/lotes/opciones/unidades",
   );
-  const opcionesUnidad = [...(unidadesActivas ?? [])];
+  const opcionesUnidad: UnidadOpcion[] = [...(unidadesActivas ?? [])];
   const unidadActual = lote?.unidad;
   if (unidadActual && !opcionesUnidad.some((u) => u.id === unidadActual.id)) {
-    opcionesUnidad.unshift(unidadActual);
+    opcionesUnidad.unshift({ ...unidadActual, lote_activo: null });
   }
 
   // Al crear: vista previa del código según especie y fecha
@@ -234,7 +234,7 @@ function FormularioDatos({ lote }: { lote?: Lote }) {
 
           <Campo
             etiqueta="Unidad de producción"
-            ayuda="Solo aparecen las unidades activas"
+            ayuda="Solo unidades activas. Las que ya tienen un lote activo no se pueden elegir."
           >
             <select
               value={form.unidad_produccion_id}
@@ -242,11 +242,16 @@ function FormularioDatos({ lote }: { lote?: Lote }) {
               className={CLASE_INPUT}
             >
               <option value="">Sin asignar</option>
-              {opcionesUnidad.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.codigo} - {u.nombre}
-                </option>
-              ))}
+              {opcionesUnidad.map((u) => {
+                const ocupadaPorOtro =
+                  u.lote_activo !== null && u.lote_activo !== lote?.codigo;
+                return (
+                  <option key={u.id} value={u.id} disabled={ocupadaPorOtro}>
+                    {u.codigo} - {u.nombre}
+                    {ocupadaPorOtro ? ` (ocupada: ${u.lote_activo})` : ""}
+                  </option>
+                );
+              })}
             </select>
           </Campo>
 

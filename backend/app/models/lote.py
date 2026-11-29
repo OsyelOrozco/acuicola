@@ -1,7 +1,18 @@
 from datetime import date, datetime
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Numeric, String, Text, func
+from sqlalchemy import (
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Numeric,
+    String,
+    Text,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -25,6 +36,13 @@ class Lote(Base):
         CheckConstraint(f"estado IN ({_valores(EstadoLote)})", name="estado"),
         CheckConstraint("cantidad_inicial > 0", name="cantidad_inicial_positiva"),
         CheckConstraint("cantidad_actual >= 0", name="cantidad_actual_no_negativa"),
+        # Una unidad solo puede tener un lote activo a la vez (los lotes sin unidad no cuentan)
+        Index(
+            "uq_lotes_unidad_activa",
+            "unidad_produccion_id",
+            unique=True,
+            postgresql_where=text(f"estado = '{EstadoLote.ACTIVO.value}'"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
